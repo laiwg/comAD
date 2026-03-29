@@ -21,13 +21,13 @@ def predict_label(new_data,nn_component,dbscan):
 
 
 
-def get_area_only_histo(testlogicalfiles,subimage,k_offset,dbscan,nn_component):
+def get_sub_image_component_histo(image_files,subimage,k_offset,dbscan,nn_component):
     # compute how many component in each type( label, based on area value)
     #first get label , then use label to get histogram
 
     histo_list = []
     noise_size = 50 #224*224*0.001
-    for imgfilepath in testlogicalfiles:
+    for imgfilepath in image_files:
         img_path = f'{imgfilepath}/heatresult{subimage}.jpg'
         gray_img = cv2.imread(img_path, 0)
         gray_cal_otsu = gray_img[10:gray_img.shape[0]-10, 10:gray_img.shape[0]-10]

@@ -2,7 +2,7 @@ import glob
 import numpy as np
 from sklearn.cluster import DBSCAN
 from sklearn.neighbors import NearestNeighbors
-from utils_area import compute_imagewise_retrieval_metrics, get_component_area_list, get_area_only_histo, \
+from utils_area import compute_imagewise_retrieval_metrics, get_component_area_list, get_sub_image_component_histo, \
     binary_subimage_get_area, binary_subimage_get_area_and_color, binary_subimage_get_patch_area
 from filter_algorithm import filter_bg_noise
 
@@ -15,7 +15,7 @@ def get_test_subimage_info(area_test_all, color_test_all, files, sub, k_offset, 
     area_test_all.append(area_test)
     color_test_all.append(color_test)
     # test_good_component
-    test_histo_numpy = get_area_only_histo(files, sub, k_offset, dbscan, nn_component)
+    test_histo_numpy = get_sub_image_component_histo(files, sub, k_offset, dbscan, nn_component)
     return area_test_all, color_test_all, test_histo_numpy
 
 
@@ -109,7 +109,7 @@ for classname in classlist:
         nn_component.fit(component_area)
 
         #
-        train_histo_numpy = get_area_only_histo(trainfiles, sub, k_offset, dbscan, nn_component)
+        train_histo_numpy = get_sub_image_component_histo(trainfiles, sub, k_offset, dbscan, nn_component)
 
         nn_component_histo = NearestNeighbors(n_neighbors=knn)
         nn_component_histo.fit(train_histo_numpy)
