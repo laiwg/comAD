@@ -33,6 +33,7 @@ def get_area_only_histo(testlogicalfiles,subimage,k_offset,dbscan,nn):
         ret, thresh = cv2.threshold(gray_cal_otsu, 0, 1, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
         ret2, thresh2 = cv2.threshold(gray_img, int(k_offset * ret), 1, cv2.THRESH_BINARY)
         output = cv2.connectedComponentsWithStats(thresh2, 8, cv2.CV_32S)
+        # divide subimage into a few components
         stats = output[2]
         if dbscan.labels_.max() != -1:
             histo = np.zeros(dbscan.labels_.max() + 1)
@@ -43,6 +44,8 @@ def get_area_only_histo(testlogicalfiles,subimage,k_offset,dbscan,nn):
             if area > noise_size:
                 info = np.asarray([area])
                 info = info[None, :]
+
+                #asign each component a label  based on dbscan result
                 label, dis = predict_label(info, nn, dbscan)
                 if label != -1:
                     histo[label] = histo[label] + 1
@@ -51,7 +54,7 @@ def get_area_only_histo(testlogicalfiles,subimage,k_offset,dbscan,nn):
     histo_numpy = np.concatenate(histo_list, axis=0)
     return histo_numpy
 
-def get_area_list_new(trainfiles, subimage, k_offset):
+def get_component_area_list(trainfiles, subimage, k_offset):
     arealist = []
     for imgfilepath in trainfiles:
         img_path = f'{imgfilepath}/heatresult{subimage}.jpg'
@@ -143,20 +146,19 @@ def binary_subimage_get_area_and_color(imagefiles, subimage, k_offset, mean, std
     color_numpy_return = (color_numpy)/(c_mean+0.0000001)*scale
     return area_numpy_return, color_numpy_return, c_mean, c_std
 
-def get_patch_area_of_thresh(img_np):
+def _get_patch_area_of_thresh_image(img_np,patch_div):
     # given a threshed_image, devide it into 9patch and compute each patch's area
-    patch_area_list=np.zeros([9])
+    patch_area_list=np.zeros([patch_div*patch_div])
     h, w, c = img_np.shape
 
     # 计算每个子块的基础尺寸和余数
-    block_h = h // 3
-    block_w = w // 3
-    rem_h = h % 3
-    rem_w = w % 3
+    block_h = h // patch_div
+    block_w = w // patch_div
+    rem_h = h % patch_div
+    rem_w = w % patch_div
 
-    means = []
-    for i in range(3):
-        for j in range(3):
+    for i in range(patch_div):
+        for j in range(patch_div):
             # 确定当前块的起始和结束行列
             y_start = i * block_h
             y_end = y_start + block_h + (1 if i < rem_h else 0)
@@ -165,14 +167,18 @@ def get_patch_area_of_thresh(img_np):
 
             # 截取子块
             block = img_np[y_start:y_end, x_start:x_end]
+            area=np.sum(block)
             # 计算该块每个通道的均值 (保留整数或浮点数)
-            mean_color = block.mean(axis=(0, 1))  # 形状 (C,)
-            means.append(mean_color)
 
-    return means  # 列表，每个元素是 (R, G, B) 均值
+            patch_area_list[i*patch_div+j]=area
+
+
+    return patch_area_list  # 列表，每个元素是 (R, G, B) 均值
 
 def binary_subimage_get_patch_area(imagefiles, subimage, k_offset, mean, std, cmean=0, cstd=0 ):
-    arealist = []
+    # for every subimage , get patch_area_list,
+    # then accumulate to make the dataset_patch_area_array.
+    dataset_patch_area_list = []
 
     for imgfilepath in imagefiles:
         patch_area_list=np.zeros([9])
@@ -183,18 +189,14 @@ def binary_subimage_get_patch_area(imagefiles, subimage, k_offset, mean, std, cm
         gray_cal_otsu = gray_img[10:gray_img.shape[0]-10, 10:gray_img.shape[0]-10]
         ret, thresh = cv2.threshold(gray_cal_otsu, 0, 1, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
         ret2, thresh2 = cv2.threshold(gray_img, int(k_offset * ret), 1, cv2.THRESH_BINARY)
+        patch_area_list=_get_patch_area_of_thresh_image(thresh2,3)
 
+        dataset_patch_area_list.append(patch_area_list)
 
+    dataset_patch_area_array = np.array(dataset_patch_area_list)
 
-        area = np.sum(thresh2)
+    return dataset_patch_area_array # size is dataset_size *patch_div**2
 
-        arealist.append(area)
-
-    area_numpy_return = np.array(arealist).reshape(-1,1)
-    area_numpy_return = (area_numpy_return) / (mean)
-
-
-    return area_numpy_return, color_numpy_return, c_mean, c_std
 def compute_imagewise_retrieval_metrics(
     anomaly_prediction_weights, anomaly_ground_truth_labels
 ):

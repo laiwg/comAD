@@ -2,18 +2,18 @@ import glob
 import numpy as np
 from sklearn.cluster import DBSCAN
 from sklearn.neighbors import NearestNeighbors
-from utils_area import compute_imagewise_retrieval_metrics, get_area_list_new, get_area_only_histo, binary_subimage_get_area, binary_subimage_get_area_and_color
+from utils_area import compute_imagewise_retrieval_metrics, get_component_area_list, get_area_only_histo, binary_subimage_get_area, binary_subimage_get_area_and_color
 from filter_algorithm import filter_bg_noise
 
 
 def test_area_color_component(area_tegood_all, color_tegood_all, files, sub, k_offset, train_mean, train_std, cmean,
-                              cstd, dbscan, nn_connection):
+                              cstd, dbscan, nn_component):
     area_tegood, color_tegood, _, _ = binary_subimage_get_area_and_color(files, sub, k_offset, train_mean, train_std, cmean,
                                                                  cstd)
     area_tegood_all.append(area_tegood)
     color_tegood_all.append(color_tegood)
     # test_good_component
-    tegood_histo_numpy = get_area_only_histo(files, sub, k_offset, dbscan, nn_connection)
+    tegood_histo_numpy = get_area_only_histo(files, sub, k_offset, dbscan, nn_component)
     return area_tegood_all, color_tegood_all, tegood_histo_numpy
 
 
@@ -74,49 +74,55 @@ for classname in classlist:
         area_train, train_mean, train_std, k_offset = binary_subimage_get_area(trainfiles, sub)
         nn_area = NearestNeighbors(n_neighbors=knn)
         nn_area.fit(area_train)
+        #nn is nearest  neighbore
         area_train_all.append(area_train)
+        
+        
 
         #train component
-        component_area_list = get_area_list_new(trainfiles, sub, k_offset)
+        component_area_list = get_component_area_list(trainfiles, sub, k_offset)
         component_area = np.asarray(component_area_list)
         component_area_mean = np.mean(component_area)
         dbscan_r = component_area_mean*0.1
         dbscan_min = 10
         dbscan = DBSCAN(eps=dbscan_r, min_samples=dbscan_min)
-
         dbscan.fit(component_area)
-        nn_connection = NearestNeighbors(n_neighbors=knn)
-        nn_connection.fit(component_area)
-        train_histo_numpy = get_area_only_histo(trainfiles, sub, k_offset, dbscan, nn_connection)
-        nn_connection_histo = NearestNeighbors(n_neighbors=knn)
-        nn_connection_histo.fit(train_histo_numpy)
+
+
+        nn_component = NearestNeighbors(n_neighbors=knn)
+        nn_component.fit(component_area)
+        
+        train_histo_numpy = get_area_only_histo(trainfiles, sub, k_offset, dbscan, nn_component)
+        nn_component_histo = NearestNeighbors(n_neighbors=knn)
+        nn_component_histo.fit(train_histo_numpy)
+        
         #train_color
         _, color_train, cmean, cstd = binary_subimage_get_area_and_color(trainfiles, sub, k_offset, train_mean, train_std, 0 ,0)
         color_train_all.append(color_train)
 
         #test_good
-        area_tegood_all, color_tegood_all, tegood_histo_numpy = test_area_color_component(area_tegood_all,color_tegood_all,tegoodfiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_connection)
+        area_tegood_all, color_tegood_all, tegood_histo_numpy = test_area_color_component(area_tegood_all,color_tegood_all,tegoodfiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
         #test_logical
-        area_tlogical_all, color_tlogical_all, telogical_histo_numpy = test_area_color_component(area_tlogical_all,color_tlogical_all,telogicalfiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_connection)
+        area_tlogical_all, color_tlogical_all, telogical_histo_numpy = test_area_color_component(area_tlogical_all,color_tlogical_all,telogicalfiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
         #test_stru
-        area_stru_all, color_stru_all, tstru_histo_numpy = test_area_color_component(area_stru_all, color_stru_all,testrufiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_connection)
+        area_stru_all, color_stru_all, tstru_histo_numpy = test_area_color_component(area_stru_all, color_stru_all,testrufiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
 
         trainhis_all.append(train_histo_numpy)
         # compont test good error
         alpha = 0.5
-        dis_tegood, indices = nn_connection_histo.kneighbors(tegood_histo_numpy)
+        dis_tegood, indices = nn_component_histo.kneighbors(tegood_histo_numpy)
         dis_tegood = np.mean(dis_tegood, axis=1)*alpha/(train_histo_numpy.shape[1]*train_histo_numpy.shape[1])
         score_tegood_all = score_tegood_all + dis_tegood
         tgoodhis_all.append(tegood_histo_numpy)
 
         # componet test logical error
-        dis_telogical, indices = nn_connection_histo.kneighbors(telogical_histo_numpy)
+        dis_telogical, indices = nn_component_histo.kneighbors(telogical_histo_numpy)
         dis_telogical = np.mean(dis_telogical, axis=1)*alpha/(train_histo_numpy.shape[1]*train_histo_numpy.shape[1])
         score_telogical_all = score_telogical_all + dis_telogical
         tloghis_all.append(telogical_histo_numpy)
 
         #component test stru error
-        dis_testru, indices = nn_connection_histo.kneighbors(tstru_histo_numpy)
+        dis_testru, indices = nn_component_histo.kneighbors(tstru_histo_numpy)
         dis_testru = np.mean(dis_testru, axis=1)*alpha/(train_histo_numpy.shape[1]*train_histo_numpy.shape[1])
         score_testru_all = score_testru_all + dis_testru
 
