@@ -51,27 +51,34 @@ for classname in classlist:
     valfile_path = f'{sourcepath}/{classname}_heat/test/validation'
     valfiles = sorted(glob.glob(valfile_path+'/*'), key=lambda x: int(x.split('/')[-1]))
     knn = 5
+
+    # total 3 score , dis_hist_score,dis_area_color_score  and dis_patch_area_score
+
     score_tegood_all = 0
     score_telogical_all = 0
     score_testru_all = 0
-    score_val_all = 0
+
     area_train_all = []
     area_tegood_all = []
     area_tlogical_all =[]
     area_stru_all = []
-    area_val_all = []
+
+    patch_area_train_all=[]
+    patch_area_tegood_all=[]
+
     color_train_all = []
     color_tegood_all =[]
     color_tlogical_all = []
     color_stru_all = []
-    color_val_all = []
 
-    #component
-    tgoodhis_all = []
-    tloghis_all = []
+
    
     subdict[f'{classname}'] = filter_bg_noise(sourcepath,classname)
     for sub in subdict[f'{classname}']: # example "screw-bag"
+        #*********************************************************
+        #get train info and parameters
+
+
         #train_area
         area_train, train_mean, train_std, k_offset = binary_subimage_get_area(trainfiles, sub)
         nn_area = NearestNeighbors(n_neighbors=knn)
@@ -81,6 +88,8 @@ for classname in classlist:
 
         #train_patch_area (is a 9 element vector)
         patch_area_train=binary_subimage_get_patch_area(trainfiles,sub,k_offset)
+        patch_area_train_all.append(patch_area_train)
+
         nn_patch_area=NearestNeighbors(n_neighbors=knn)
         nn_patch_area.fit(patch_area_train)
 
@@ -95,11 +104,12 @@ for classname in classlist:
         dbscan.fit(component_area)
         #the only dbscan in this program
 
+
         nn_component = NearestNeighbors(n_neighbors=knn)
         nn_component.fit(component_area)
-        
-        train_histo_numpy = get_area_only_histo(trainfiles, sub, k_offset, dbscan, nn_component)
 
+        #
+        train_histo_numpy = get_area_only_histo(trainfiles, sub, k_offset, dbscan, nn_component)
 
         nn_component_histo = NearestNeighbors(n_neighbors=knn)
         nn_component_histo.fit(train_histo_numpy)
@@ -109,6 +119,8 @@ for classname in classlist:
         _, color_train, cmean, cstd = binary_subimage_get_area_and_color(trainfiles, sub, k_offset, train_mean, train_std, 0 ,0)
         color_train_all.append(color_train)
 
+        #****************************
+        #collect info about  test dataset
 
         #test_good
         area_tegood_all, color_tegood_all, tegood_histo_numpy = get_test_subimage_info(area_tegood_all,color_tegood_all,tegoodfiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
@@ -117,30 +129,54 @@ for classname in classlist:
         #test_stru
         area_stru_all, color_stru_all, tstru_histo_numpy = get_test_subimage_info(area_stru_all, color_stru_all,testrufiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
 
+        #collect  patch_area inof
+        patch_area_test_good = binary_subimage_get_patch_area(tegoodfiles, sub, k_offset)
+        patch_area_test_logical = binary_subimage_get_patch_area(telogicalfiles, sub, k_offset)
+        patch_area_test_structure = binary_subimage_get_patch_area(testrufiles, sub, k_offset)
 
-        # compont test good error
+        # compute histo_score in sub_image level
         alpha = 0.5
+        beta=0.4
+        # beta is used for balance patch_area
+
+        #test score of patch_area
+        dis_tegood, indices = nn_patch_area.kneighbors(patch_area_test_good)
+        dis_tegood = np.mean(dis_tegood, axis=1) * beta
+        score_tegood_all = score_tegood_all + dis_tegood
+
+        dis_telogical, indices = nn_patch_area.kneighbors(patch_area_test_logical)
+        dis_telogical = np.mean(dis_telogical, axis=1) * beta
+        score_telogical_all = score_telogical_all + dis_telogical
+
+        dis_testru, indices = nn_patch_area.kneighbors(patch_area_test_structure)
+        dis_testru = np.mean(dis_testru, axis=1) * beta
+        score_testru_all = score_testru_all + dis_testru
+
+
+        # test good histo score
         # use train_histo_data  to  assign a label to tegoo dataset
         dis_tegood, indices = nn_component_histo.kneighbors(tegood_histo_numpy)
-
         #mean over components of the same subimage
         dis_tegood = np.mean(dis_tegood, axis=1)*alpha/(train_histo_numpy.shape[1]*train_histo_numpy.shape[1])
         # the size of dis_tegood is [dataset_length]
-
         # the score is used for  result assessment
         score_tegood_all = score_tegood_all + dis_tegood
-        tgoodhis_all.append(tegood_histo_numpy)
 
-        # componet test logical error
+
+        # test logical histo score
         dis_telogical, indices = nn_component_histo.kneighbors(telogical_histo_numpy)
         dis_telogical = np.mean(dis_telogical, axis=1)*alpha/(train_histo_numpy.shape[1]*train_histo_numpy.shape[1])
         score_telogical_all = score_telogical_all + dis_telogical
-        tloghis_all.append(telogical_histo_numpy)
 
-        #component test stru error
+
+        # test stru histo score
         dis_testru, indices = nn_component_histo.kneighbors(tstru_histo_numpy)
         dis_testru = np.mean(dis_testru, axis=1)*alpha/(train_histo_numpy.shape[1]*train_histo_numpy.shape[1])
         score_testru_all = score_testru_all + dis_testru
+
+
+
+
 
     area_train_all_numpy = np.concatenate(area_train_all, axis=1)
     color_train_all_numpy = np.concatenate(color_train_all, axis=1)

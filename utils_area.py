@@ -19,10 +19,7 @@ def predict_label(new_data,nn_component,dbscan):
         label_final = max_idx-1
     return label_final, dis_mean
 
-def predict_label_histo(new_data,nn):
-    dis, indices = nn.kneighbors(new_data)
-    d = 1
-    return dis
+
 
 def get_area_only_histo(testlogicalfiles,subimage,k_offset,dbscan,nn_component):
     # compute how many component in each type( label, based on area value)
@@ -182,6 +179,8 @@ def _get_patch_area_of_thresh_image(img_np,patch_div):
     return patch_area_list  # 列表，每个元素是 (R, G, B) 均值
 
 def binary_subimage_get_patch_area(imagefiles, subimage, k_offset ):
+    #to be done
+    # normalize to balance different  score
     # for every subimage , get patch_area_list,
     # then accumulate to make the dataset_patch_area_array.
     dataset_patch_area_list = []
