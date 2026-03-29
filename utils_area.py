@@ -5,11 +5,12 @@ from sklearn import metrics
 from sklearn.cluster import DBSCAN
 from sklearn.neighbors import NearestNeighbors
 import time
-def predict_label(new_data,nn,dbscan):
+def predict_label(new_data,nn_component,dbscan):
+    #predict  the class of a component
     if dbscan.labels_.max() == -1:
         label_final = 0
     else:
-        dis, indices = nn.kneighbors(new_data)
+        dis, indices = nn_component.kneighbors(new_data)
         dis_mean = np.mean(dis)
         c = dbscan.labels_[indices][0,:]
         d = c+1 #avoid negative -1
@@ -23,7 +24,10 @@ def predict_label_histo(new_data,nn):
     d = 1
     return dis
 
-def get_area_only_histo(testlogicalfiles,subimage,k_offset,dbscan,nn):
+def get_area_only_histo(testlogicalfiles,subimage,k_offset,dbscan,nn_component):
+    # compute how many component in each type( label, based on area value)
+    #first get label , then use label to get histogram
+
     histo_list = []
     noise_size = 50 #224*224*0.001
     for imgfilepath in testlogicalfiles:
@@ -46,7 +50,7 @@ def get_area_only_histo(testlogicalfiles,subimage,k_offset,dbscan,nn):
                 info = info[None, :]
 
                 #asign each component a label  based on dbscan result
-                label, dis = predict_label(info, nn, dbscan)
+                label, dis = predict_label(info, nn_component, dbscan)
                 if label != -1:
                     histo[label] = histo[label] + 1
         histo = histo[None, :]
@@ -114,6 +118,8 @@ def train_area_connect(trainfiles, subimage):
     return area_numpy_return, area_mean, area_std
 
 def binary_subimage_get_area_and_color(imagefiles, subimage, k_offset, mean, std, cmean=0, cstd=0 ):
+    #only color is used .
+
     arealist = []
     colorlist = []
     for imgfilepath in imagefiles:
@@ -175,7 +181,7 @@ def _get_patch_area_of_thresh_image(img_np,patch_div):
 
     return patch_area_list  # 列表，每个元素是 (R, G, B) 均值
 
-def binary_subimage_get_patch_area(imagefiles, subimage, k_offset, mean, std, cmean=0, cstd=0 ):
+def binary_subimage_get_patch_area(imagefiles, subimage, k_offset ):
     # for every subimage , get patch_area_list,
     # then accumulate to make the dataset_patch_area_array.
     dataset_patch_area_list = []

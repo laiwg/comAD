@@ -2,29 +2,31 @@ import glob
 import numpy as np
 from sklearn.cluster import DBSCAN
 from sklearn.neighbors import NearestNeighbors
-from utils_area import compute_imagewise_retrieval_metrics, get_component_area_list, get_area_only_histo, binary_subimage_get_area, binary_subimage_get_area_and_color
+from utils_area import compute_imagewise_retrieval_metrics, get_component_area_list, get_area_only_histo, \
+    binary_subimage_get_area, binary_subimage_get_area_and_color, binary_subimage_get_patch_area
 from filter_algorithm import filter_bg_noise
 
 
-def test_area_color_component(area_tegood_all, color_tegood_all, files, sub, k_offset, train_mean, train_std, cmean,
+def get_test_subimage_info(area_test_all, color_test_all, files, sub, k_offset, train_mean, train_std, cmean,
                               cstd, dbscan, nn_component):
-    area_tegood, color_tegood, _, _ = binary_subimage_get_area_and_color(files, sub, k_offset, train_mean, train_std, cmean,
+    # combination of get_area_and_color  and   histo_compution
+    area_test, color_test, _, _ = binary_subimage_get_area_and_color(files, sub, k_offset, train_mean, train_std, cmean,
                                                                  cstd)
-    area_tegood_all.append(area_tegood)
-    color_tegood_all.append(color_tegood)
+    area_test_all.append(area_test)
+    color_test_all.append(color_test)
     # test_good_component
-    tegood_histo_numpy = get_area_only_histo(files, sub, k_offset, dbscan, nn_component)
-    return area_tegood_all, color_tegood_all, tegood_histo_numpy
+    test_histo_numpy = get_area_only_histo(files, sub, k_offset, dbscan, nn_component)
+    return area_test_all, color_test_all, test_histo_numpy
 
 
-def test_global_info(score_all, area_tegood_all, color_tegood_all, nn_train_global):
-    area_tegood_all_numpy = np.concatenate(area_tegood_all, axis=1)
-    color_tegood_all_numpy = np.concatenate(color_tegood_all, axis=1)
-    tegood_global = np.concatenate((area_tegood_all_numpy, color_tegood_all_numpy), axis=1)
-    dis_tegood_global, _ = nn_train_global.kneighbors(tegood_global)
-    dis_tegood_global = np.mean(dis_tegood_global, axis=1)
-    score_tegood_all = score_all + dis_tegood_global
-    return score_tegood_all
+def get_test_class_info(score_test_all, area_test_all, color_test_all, nn_train_area_and_color):
+    area_test_all_numpy = np.concatenate(area_test_all, axis=1)
+    color_test_all_numpy = np.concatenate(color_test_all, axis=1)
+    test_area_color = np.concatenate((area_test_all_numpy, color_test_all_numpy), axis=1)
+    dis_test_area_color, _ = nn_train_area_and_color.kneighbors(test_area_color)
+    dis_test_area_color = np.mean(dis_test_area_color, axis=1)
+    score_test_all = score_test_all + dis_test_area_color
+    return score_test_all
 
 subdict={}
 class_num = 0
@@ -67,7 +69,7 @@ for classname in classlist:
     #component
     tgoodhis_all = []
     tloghis_all = []
-    trainhis_all = []
+   
     subdict[f'{classname}'] = filter_bg_noise(sourcepath,classname)
     for sub in subdict[f'{classname}']: # example "screw-bag"
         #train_area
@@ -76,8 +78,12 @@ for classname in classlist:
         nn_area.fit(area_train)
         #nn is nearest  neighbore
         area_train_all.append(area_train)
-        
-        
+
+        #train_patch_area (is a 9 element vector)
+        patch_area_train=binary_subimage_get_patch_area(trainfiles,sub,k_offset)
+        nn_patch_area=NearestNeighbors(n_neighbors=knn)
+        nn_patch_area.fit(patch_area_train)
+
 
         #train component
         component_area_list = get_component_area_list(trainfiles, sub, k_offset)
@@ -87,31 +93,41 @@ for classname in classlist:
         dbscan_min = 10
         dbscan = DBSCAN(eps=dbscan_r, min_samples=dbscan_min)
         dbscan.fit(component_area)
-
+        #the only dbscan in this program
 
         nn_component = NearestNeighbors(n_neighbors=knn)
         nn_component.fit(component_area)
         
         train_histo_numpy = get_area_only_histo(trainfiles, sub, k_offset, dbscan, nn_component)
+
+
         nn_component_histo = NearestNeighbors(n_neighbors=knn)
         nn_component_histo.fit(train_histo_numpy)
+
         
         #train_color
         _, color_train, cmean, cstd = binary_subimage_get_area_and_color(trainfiles, sub, k_offset, train_mean, train_std, 0 ,0)
         color_train_all.append(color_train)
 
-        #test_good
-        area_tegood_all, color_tegood_all, tegood_histo_numpy = test_area_color_component(area_tegood_all,color_tegood_all,tegoodfiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
-        #test_logical
-        area_tlogical_all, color_tlogical_all, telogical_histo_numpy = test_area_color_component(area_tlogical_all,color_tlogical_all,telogicalfiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
-        #test_stru
-        area_stru_all, color_stru_all, tstru_histo_numpy = test_area_color_component(area_stru_all, color_stru_all,testrufiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
 
-        trainhis_all.append(train_histo_numpy)
+        #test_good
+        area_tegood_all, color_tegood_all, tegood_histo_numpy = get_test_subimage_info(area_tegood_all,color_tegood_all,tegoodfiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
+        #test_logical
+        area_tlogical_all, color_tlogical_all, telogical_histo_numpy = get_test_subimage_info(area_tlogical_all,color_tlogical_all,telogicalfiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
+        #test_stru
+        area_stru_all, color_stru_all, tstru_histo_numpy = get_test_subimage_info(area_stru_all, color_stru_all,testrufiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
+
+
         # compont test good error
         alpha = 0.5
+        # use train_histo_data  to  assign a label to tegoo dataset
         dis_tegood, indices = nn_component_histo.kneighbors(tegood_histo_numpy)
+
+        #mean over components of the same subimage
         dis_tegood = np.mean(dis_tegood, axis=1)*alpha/(train_histo_numpy.shape[1]*train_histo_numpy.shape[1])
+        # the size of dis_tegood is [dataset_length]
+
+        # the score is used for  result assessment
         score_tegood_all = score_tegood_all + dis_tegood
         tgoodhis_all.append(tegood_histo_numpy)
 
@@ -128,24 +144,27 @@ for classname in classlist:
 
     area_train_all_numpy = np.concatenate(area_train_all, axis=1)
     color_train_all_numpy = np.concatenate(color_train_all, axis=1)
-    train_global = np.concatenate((area_train_all_numpy, color_train_all_numpy), axis=1)
-    nn_train_global = NearestNeighbors(n_neighbors=knn)
-    nn_train_global.fit(train_global)
+    
+    
+    train_area_and_color = np.concatenate((area_train_all_numpy, color_train_all_numpy), axis=1)
+    nn_train_area_and_color = NearestNeighbors(n_neighbors=knn)
+    nn_train_area_and_color.fit(train_area_and_color)
 
     #testgood
-    score_tegood_all = test_global_info(score_tegood_all, area_tegood_all, color_tegood_all, nn_train_global)
+    score_tegood_all = get_test_class_info(score_tegood_all, area_tegood_all, color_tegood_all, nn_train_area_and_color)
 
     #testlogical
-    score_telogical_all = test_global_info(score_telogical_all, area_tlogical_all, color_tlogical_all, nn_train_global)
+    score_telogical_all = get_test_class_info(score_telogical_all, area_tlogical_all, color_tlogical_all, nn_train_area_and_color)
 
 
     #teststru
-    score_testru_all = test_global_info(score_testru_all, area_stru_all, color_stru_all, nn_train_global)
+    score_testru_all = get_test_class_info(score_testru_all, area_stru_all, color_stru_all, nn_train_area_and_color)
 
     gt_test_good = [False for i in range(score_tegood_all.shape[0])]
     gt_test_logical = [True for i in range(score_telogical_all.shape[0])]
     gt_test_stru = [True for i in range(score_testru_all.shape[0])]
 
+    # combine 3 sub_directory into 1
     all_socres = np.concatenate((score_tegood_all, score_telogical_all, score_testru_all), axis=0).astype(np.float32)
     all_socres_onlylo = np.concatenate((score_tegood_all, score_telogical_all), axis=0).astype(np.float32)
     all_socres_onlystru = np.concatenate((score_tegood_all, score_testru_all), axis=0).astype(np.float32)
