@@ -3,20 +3,48 @@ import numpy as np
 from sklearn.cluster import DBSCAN
 from sklearn.neighbors import NearestNeighbors
 from utils_area import compute_imagewise_retrieval_metrics, get_component_area_list, get_sub_image_component_histo, \
-    binary_subimage_get_area, binary_subimage_get_area_and_color, binary_subimage_get_patch_area
+    get_best_koffset_for_binary, binary_subimage_get_area_and_color, binary_subimage_get_patch_area
 from filter_algorithm import filter_bg_noise
+import torch.nn.functional as F
+
+def get_test_subimage_info(files, sub, k_offset, dbscan, nn_area,nn_color,nn_patch_area,nn_component,score_test_all,area_test_all,color_test_all,
+                           patch_area_test_all,histo_test_all):
+    # combination of get_area_and_color  and   histo_compute
+    area_test, color_test = binary_subimage_get_area_and_color(files, sub, k_offset)
+
+    area_test_normal =area_test/(np.mean(area_test)+0.0001)
+    dis_area, indices = nn_area.kneighbors(area_test_normal)
+    score_test_all += dis_area
+    area_test_all.append(area_test_normal)
 
 
-def get_test_subimage_info(area_test_all, color_test_all, files, sub, k_offset, train_mean, train_std, cmean,
-                              cstd, dbscan, nn_component):
-    # combination of get_area_and_color  and   histo_compution
-    area_test, color_test, _, _ = binary_subimage_get_area_and_color(files, sub, k_offset, train_mean, train_std, cmean,
-                                                                 cstd)
-    area_test_all.append(area_test)
-    color_test_all.append(color_test)
-    # test_good_component
-    test_histo_numpy = get_sub_image_component_histo(files, sub, k_offset, dbscan, nn_component)
-    return area_test_all, color_test_all, test_histo_numpy
+    color_test_normal = color_test / (np.mean(color_test) + 0.0001)
+    dis_color,indices=nn_color.kneighbors(color_test_normal)
+    score_test_all += dis_color
+    color_test_all.append(color_test_normal)
+
+
+    #patch area
+    patch_area_test = binary_subimage_get_patch_area(files, sub, k_offset)
+    patch_area_test_normal=F.normalize(patch_area_test,dim=1)
+    dis_patch_area,indices =nn_patch_area.kneighbors(patch_area_test_normal)
+    dis_patch_area=dis_patch_area/(np.mean(dis_patch_area)+0.0001)
+    score_test_all += dis_patch_area
+
+    patch_area_test_all.append(patch_area_test_normal)
+
+    # histo
+    histo_test = get_sub_image_component_histo(files, sub, k_offset, dbscan, nn_component)
+    dis_histo,indices =nn_component.kneighbors(histo_test)
+    dis_histo=dis_histo/(np.mean(dis_histo)+0.00001)
+    score_test_all+=dis_histo
+    histo_test_all.append(histo_test)
+    return score_test_all,area_test_all,color_test_all, patch_area_test_all,histo_test_all
+
+
+
+
+
 
 
 def get_test_class_info(score_test_all, area_test_all, color_test_all, nn_train_area_and_color):
@@ -88,30 +116,31 @@ for classname in classlist:
     subdict[f'{classname}'] = filter_bg_noise(sourcepath,classname)
     for sub in subdict[f'{classname}']: # example "screw-bag"
         #*********************************************************
-        #get train info and parameters
+        #get train parameters
+        # #get the k_offset
+        k_offset = get_best_koffset_for_binary(trainfiles, sub)
 
-
-        #train_area
-        area_train, train_mean, train_std, k_offset = binary_subimage_get_area(trainfiles, sub)
+        # get train_data
+        # area_train and color_train
+        area_train, color_train = binary_subimage_get_area_and_color(trainfiles, sub, k_offset)
+        area_train_normal=area_train/(np.mean(area_train)+0.0001)
         nn_area = NearestNeighbors(n_neighbors=knn)
-        nn_area.fit(area_train)
+        nn_area.fit(area_train_normal)
         #nn is nearest  neighbore
-        area_train_all.append(area_train)
+        area_train_all.append(area_train_normal)
 
-        # train_color
-        _, color_train, cmean, cstd = binary_subimage_get_area_and_color(trainfiles, sub, k_offset, train_mean,
-                                                                         train_std, 0, 0)
-
+        color_train_normal=color_train/(np.mean(color_train)+0.0001)
         nn_color=NearestNeighbors(n_neighbors=knn)
-        nn_color.fit(color_train)
-        color_train_all.append(color_train)
+        nn_color.fit(color_train_normal)
+        color_train_all.append(color_train_normal)
 
-        #train_patch_area (is a 9 element vector)
+        #train_patch_area (is a 4 element vector)
         patch_area_train=binary_subimage_get_patch_area(trainfiles,sub,k_offset)
+        patch_area_train_normal=F.normalize(patch_area_train,dim=1)
 
         nn_patch_area=NearestNeighbors(n_neighbors=knn)
-        nn_patch_area.fit(patch_area_train)
-        patch_area_train_all.append(patch_area_train)
+        nn_patch_area.fit(patch_area_train_normal)
+        patch_area_train_all.append(patch_area_train_normal)
 
         #train component, used for compute histo, not for score
         component_area_list = get_component_area_list(trainfiles, sub, k_offset)
@@ -129,9 +158,10 @@ for classname in classlist:
 
 
         #train_histo
-        train_histo_numpy = get_sub_image_component_histo(trainfiles, sub, k_offset, dbscan, nn_component)
+        histo_train = get_sub_image_component_histo(trainfiles, sub, k_offset, dbscan, nn_component)
+        histo_train_normal = F.normalize(histo_train,dim=1)
         nn_component_histo = NearestNeighbors(n_neighbors=knn)
-        nn_component_histo.fit(train_histo_numpy)
+        nn_component_histo.fit(histo_train_normal)
 
         
 
@@ -139,9 +169,9 @@ for classname in classlist:
         #collect info about  test dataset
         # compute test metric in sub_image level
         #test area color and histo
-        area_tegood_all, color_tegood_all, histo_tegood_all = get_test_subimage_info(area_tegood_all,color_tegood_all,tegoodfiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
-        area_tlogical_all, color_tlogical_all, histo_tlogical_all = get_test_subimage_info(area_tlogical_all,color_tlogical_all,telogicalfiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
-        area_stru_all, color_stru_all, histo_stru_all = get_test_subimage_info(area_stru_all, color_stru_all,testrufiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
+        area_tegood_all, color_tegood_all, histo_tegood_all = get_test_subimage_info(area_tegood_all,color_tegood_all,tegoodfiles, sub, k_offset, dbscan, nn_component)
+        area_tlogical_all, color_tlogical_all, histo_tlogical_all = get_test_subimage_info(area_tlogical_all,color_tlogical_all,telogicalfiles, sub, k_offset, dbscan, nn_component)
+        area_stru_all, color_stru_all, histo_stru_all = get_test_subimage_info(area_stru_all, color_stru_all,testrufiles, sub, k_offset, dbscan, nn_component)
 
         #test  patch_area
         patch_area_test_good = binary_subimage_get_patch_area(tegoodfiles, sub, k_offset)

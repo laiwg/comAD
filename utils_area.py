@@ -70,8 +70,8 @@ def get_component_area_list(trainfiles, subimage, k_offset):
             if area > 50: #224*224*0.001
                 arealist.append([area])
     return arealist
-
-def binary_subimage_get_area(trainfiles, subimage): # work on a subimage
+# return  divided by mean value of area
+def get_best_koffset_for_binary(trainfiles, subimage): # work on a subimage
     # return k_offset for the functions to use
     arealist = []
     k_offsets = [ 1.1, 1.2, 1.3, 1.4]
@@ -95,13 +95,12 @@ def binary_subimage_get_area(trainfiles, subimage): # work on a subimage
     diversity = area_std / area_mean   # diversity small, then area is stable 
     index = np.argmin(diversity)
     k_offsets_final = [1, 1.1, 1.2, 1.3, 1.4]
-    area_numpy_return = area_numpy[:, index].reshape(-1,1)
-    area_numpy_return = (area_numpy_return) / (area_mean[index])
-    return area_numpy_return, area_mean[index], area_std[index], k_offsets_final[index]
+
+    return  k_offsets_final[index]
 
 
 
-def binary_subimage_get_area_and_color(imagefiles, subimage, k_offset, mean, std, cmean=0, cstd=0 ):
+def binary_subimage_get_area_and_color(imagefiles, subimage, k_offset ):
     #only color is used .
 
     arealist = []
@@ -124,22 +123,15 @@ def binary_subimage_get_area_and_color(imagefiles, subimage, k_offset, mean, std
         arealist.append(area)
         colorlist.append(color_value)
     area_numpy_return = np.array(arealist).reshape(-1,1)
-    area_numpy_return = (area_numpy_return) / (mean)
-    color_numpy = np.array(colorlist).reshape(-1,1)
-    if cmean != 0:
-        c_mean = cmean
-        c_std = cstd
-    else:
-        c_mean = np.mean(color_numpy, axis=0)
-        c_std = np.std(color_numpy, axis=0)
-    scale = 1
-    color_numpy_return = (color_numpy)/(c_mean+0.0000001)*scale
-    return area_numpy_return, color_numpy_return, c_mean, c_std
+
+    color_numpy_return  = np.array(colorlist).reshape(-1,1)
+
+    return area_numpy_return, color_numpy_return
 
 def _get_patch_area_of_thresh_image(img_np,patch_div):
     # given a threshed_image, devide it into 9patch and compute each patch's area
     patch_area_list=np.zeros([patch_div*patch_div])
-    h, w, c = img_np.shape
+    h, w = img_np.shape
 
     # 计算每个子块的基础尺寸和余数
     block_h = h // patch_div
@@ -165,7 +157,7 @@ def _get_patch_area_of_thresh_image(img_np,patch_div):
 
     return patch_area_list  # 列表，每个元素是 (R, G, B) 均值
 
-def binary_subimage_get_patch_area(imagefiles, subimage, k_offset ):
+def binary_subimage_get_patch_area(imagefiles, subimage, k_offset,patch_div=2 ):
     #to be done
     # normalize to balance different  score
     # for every subimage , get patch_area_list,
@@ -173,9 +165,8 @@ def binary_subimage_get_patch_area(imagefiles, subimage, k_offset ):
     dataset_patch_area_list = []
 
     for imgfilepath in imagefiles:
-        patch_area_list=np.zeros([9])
+        patch_area_list=np.zeros(patch_div**2)
         img_path = f'{imgfilepath}/heatresult{subimage}.jpg'
-
         gray_img = cv2.imread(img_path, 0)
 
         gray_cal_otsu = gray_img[10:gray_img.shape[0]-10, 10:gray_img.shape[0]-10]
