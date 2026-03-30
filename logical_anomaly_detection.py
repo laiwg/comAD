@@ -27,6 +27,18 @@ def get_test_class_info(score_test_all, area_test_all, color_test_all, nn_train_
     dis_test_area_color = np.mean(dis_test_area_color, axis=1)
     score_test_all = score_test_all + dis_test_area_color
     return score_test_all
+#score of a metric,each sub_image
+def sub_image_level_score_for_scalar_metric(test_metric,nn_of_metric,score_of_metric,alpha=1):
+    dis_metric,indices=nn_of_metric.kneighbors(test_metric)
+    dis_metric=np.mean(dis_metric,axis=1)*alpha
+    score_of_metric +=dis_metric
+
+
+def sub_image_level_score_for_vector_metric(test_metric,nn_of_metric,score_of_metric,alpha=1):
+    dis_metric,indices=nn_of_metric.kneighbors(test_metric)
+    dis_metric=np.mean(dis_metric,axis=1)*alpha
+    score_of_metric +=dis_metric
+
 
 subdict={}
 class_num = 0
@@ -86,94 +98,78 @@ for classname in classlist:
         #nn is nearest  neighbore
         area_train_all.append(area_train)
 
+        # train_color
+        _, color_train, cmean, cstd = binary_subimage_get_area_and_color(trainfiles, sub, k_offset, train_mean,
+                                                                         train_std, 0, 0)
+
+        nn_color=NearestNeighbors(n_neighbors=knn)
+        nn_color.fit(color_train)
+        color_train_all.append(color_train)
+
         #train_patch_area (is a 9 element vector)
         patch_area_train=binary_subimage_get_patch_area(trainfiles,sub,k_offset)
-        patch_area_train_all.append(patch_area_train)
 
         nn_patch_area=NearestNeighbors(n_neighbors=knn)
         nn_patch_area.fit(patch_area_train)
+        patch_area_train_all.append(patch_area_train)
 
-
-        #train component
+        #train component, used for compute histo, not for score
         component_area_list = get_component_area_list(trainfiles, sub, k_offset)
         component_area = np.asarray(component_area_list)
+        nn_component = NearestNeighbors(n_neighbors=knn)
+        nn_component.fit(component_area)
+
+        #*************************************
+        #dbscan
         component_area_mean = np.mean(component_area)
         dbscan_r = component_area_mean*0.1
         dbscan_min = 10
         dbscan = DBSCAN(eps=dbscan_r, min_samples=dbscan_min)
         dbscan.fit(component_area)
-        #the only dbscan in this program
 
 
-        nn_component = NearestNeighbors(n_neighbors=knn)
-        nn_component.fit(component_area)
-
-        #
+        #train_histo
         train_histo_numpy = get_sub_image_component_histo(trainfiles, sub, k_offset, dbscan, nn_component)
-
         nn_component_histo = NearestNeighbors(n_neighbors=knn)
         nn_component_histo.fit(train_histo_numpy)
 
         
-        #train_color
-        _, color_train, cmean, cstd = binary_subimage_get_area_and_color(trainfiles, sub, k_offset, train_mean, train_std, 0 ,0)
-        color_train_all.append(color_train)
 
         #****************************
         #collect info about  test dataset
+        # compute test metric in sub_image level
+        #test area color and histo
+        area_tegood_all, color_tegood_all, histo_tegood_all = get_test_subimage_info(area_tegood_all,color_tegood_all,tegoodfiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
+        area_tlogical_all, color_tlogical_all, histo_tlogical_all = get_test_subimage_info(area_tlogical_all,color_tlogical_all,telogicalfiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
+        area_stru_all, color_stru_all, histo_stru_all = get_test_subimage_info(area_stru_all, color_stru_all,testrufiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
 
-        #test_good
-        area_tegood_all, color_tegood_all, tegood_histo_numpy = get_test_subimage_info(area_tegood_all,color_tegood_all,tegoodfiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
-        #test_logical
-        area_tlogical_all, color_tlogical_all, telogical_histo_numpy = get_test_subimage_info(area_tlogical_all,color_tlogical_all,telogicalfiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
-        #test_stru
-        area_stru_all, color_stru_all, tstru_histo_numpy = get_test_subimage_info(area_stru_all, color_stru_all,testrufiles, sub, k_offset, train_mean, train_std, cmean, cstd,dbscan, nn_component)
-
-        #collect  patch_area inof
+        #test  patch_area
         patch_area_test_good = binary_subimage_get_patch_area(tegoodfiles, sub, k_offset)
         patch_area_test_logical = binary_subimage_get_patch_area(telogicalfiles, sub, k_offset)
         patch_area_test_structure = binary_subimage_get_patch_area(testrufiles, sub, k_offset)
 
-        # compute histo_score in sub_image level
-        alpha = 0.5
-        beta=0.4
-        # beta is used for balance patch_area
+        #************************************************************************************
+        #test score
 
-        #test score of patch_area
-        dis_tegood, indices = nn_patch_area.kneighbors(patch_area_test_good)
-        dis_tegood = np.mean(dis_tegood, axis=1) * beta
-        score_tegood_all = score_tegood_all + dis_tegood
+        #test area score
+        sub_image_level_score_for_scalar_metric(area_tegood_all, nn_area, score_tegood_all, alpha=1)
+        sub_image_level_score_for_scalar_metric(area_tlogical_all, nn_area, score_telogical_all, alpha=1)
+        sub_image_level_score_for_scalar_metric(area_stru_all, nn_area, score_testru_all, alpha=1)
+        # test color score
+        sub_image_level_score_for_scalar_metric(color_tegood_all, nn_color, score_tegood_all, alpha=1)
+        sub_image_level_score_for_scalar_metric(color_tlogical_all, nn_color, score_telogical_all, alpha=1)
+        sub_image_level_score_for_scalar_metric(color_stru_all, nn_color, score_testru_all, alpha=1)
+        # test histo score
+        sub_image_level_score_for_vector_metric(histo_tegood_all, nn_component_histo, score_tegood_all, alpha=1)
+        sub_image_level_score_for_vector_metric(histo_tlogical_all, nn_component_histo, score_telogical_all, alpha=1)
+        sub_image_level_score_for_vector_metric(histo_stru_all, nn_component_histo, score_testru_all, alpha=1)
+        #test patch area score
+        sub_image_level_score_for_vector_metric(patch_area_test_good,nn_patch_area,score_tegood_all,alpha=1)
+        sub_image_level_score_for_vector_metric(patch_area_test_logical, nn_patch_area, score_telogical_all, alpha=1)
+        sub_image_level_score_for_vector_metric(patch_area_test_structure, nn_patch_area, score_testru_all, alpha=1)
 
-        dis_telogical, indices = nn_patch_area.kneighbors(patch_area_test_logical)
-        dis_telogical = np.mean(dis_telogical, axis=1) * beta
-        score_telogical_all = score_telogical_all + dis_telogical
-
-        dis_testru, indices = nn_patch_area.kneighbors(patch_area_test_structure)
-        dis_testru = np.mean(dis_testru, axis=1) * beta
-        score_testru_all = score_testru_all + dis_testru
-
-
-        # test good histo score
-        # use train_histo_data  to  assign a label to tegoo dataset
-        dis_tegood, indices = nn_component_histo.kneighbors(tegood_histo_numpy)
-        #mean over components of the same subimage
-        dis_tegood = np.mean(dis_tegood, axis=1)*alpha/(train_histo_numpy.shape[1]*train_histo_numpy.shape[1])
-        # the size of dis_tegood is [dataset_length]
-        # the score is used for  result assessment
-        score_tegood_all = score_tegood_all + dis_tegood
-
-
-        # test logical histo score
-        dis_telogical, indices = nn_component_histo.kneighbors(telogical_histo_numpy)
-        dis_telogical = np.mean(dis_telogical, axis=1)*alpha/(train_histo_numpy.shape[1]*train_histo_numpy.shape[1])
-        score_telogical_all = score_telogical_all + dis_telogical
-
-
-        # test stru histo score
-        dis_testru, indices = nn_component_histo.kneighbors(tstru_histo_numpy)
-        dis_testru = np.mean(dis_testru, axis=1)*alpha/(train_histo_numpy.shape[1]*train_histo_numpy.shape[1])
-        score_testru_all = score_testru_all + dis_testru
-
+        #****************************************
+        # end of sub_image process
 
 
 
