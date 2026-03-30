@@ -72,6 +72,7 @@ def get_component_area_list(trainfiles, subimage, k_offset):
     return arealist
 
 def binary_subimage_get_area(trainfiles, subimage): # work on a subimage
+    # return k_offset for the functions to use
     arealist = []
     k_offsets = [ 1.1, 1.2, 1.3, 1.4]
     for imgfilepath in trainfiles:
@@ -98,21 +99,7 @@ def binary_subimage_get_area(trainfiles, subimage): # work on a subimage
     area_numpy_return = (area_numpy_return) / (area_mean[index])
     return area_numpy_return, area_mean[index], area_std[index], k_offsets_final[index]
 
-def train_area_connect(trainfiles, subimage):
-    arealist_perk = []
-    for imgfilepath in trainfiles:
-        img_path = f'{imgfilepath}/heatresult{subimage}.jpg'
-        gray_img = cv2.imread(img_path, 0)
-        gray_cal_otsu = gray_img[10:gray_img.shape[0]-10, 10:gray_img.shape[0]-10]
-        ret, thresh = cv2.threshold(gray_cal_otsu, 0, 1, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-        area = np.sum(thresh)
-        arealist_perk.append(area)
-    area_numpy = np.array(arealist_perk)
-    area_mean = np.mean(area_numpy, axis=0)
-    area_std = np.std(area_numpy, axis=0)
-    area_numpy_return = area_numpy.reshape(-1,1)
-    area_numpy_return = (area_numpy_return) / (area_mean)
-    return area_numpy_return, area_mean, area_std
+
 
 def binary_subimage_get_area_and_color(imagefiles, subimage, k_offset, mean, std, cmean=0, cstd=0 ):
     #only color is used .

@@ -177,22 +177,20 @@ for classname in classlist:
 
 
 
-
+    #data of training dataset
     area_train_all_numpy = np.concatenate(area_train_all, axis=1)
     color_train_all_numpy = np.concatenate(color_train_all, axis=1)
     
-    
+    # this is A1,A2..Ak,Co1,Co2,...,Cok, fomular 4 in paper
     train_area_and_color = np.concatenate((area_train_all_numpy, color_train_all_numpy), axis=1)
     nn_train_area_and_color = NearestNeighbors(n_neighbors=knn)
     nn_train_area_and_color.fit(train_area_and_color)
 
+
     #testgood
     score_tegood_all = get_test_class_info(score_tegood_all, area_tegood_all, color_tegood_all, nn_train_area_and_color)
-
     #testlogical
     score_telogical_all = get_test_class_info(score_telogical_all, area_tlogical_all, color_tlogical_all, nn_train_area_and_color)
-
-
     #teststru
     score_testru_all = get_test_class_info(score_testru_all, area_stru_all, color_stru_all, nn_train_area_and_color)
 
@@ -201,21 +199,23 @@ for classname in classlist:
     gt_test_stru = [True for i in range(score_testru_all.shape[0])]
 
     # combine 3 sub_directory into 1
-    all_socres = np.concatenate((score_tegood_all, score_telogical_all, score_testru_all), axis=0).astype(np.float32)
-    all_socres_onlylo = np.concatenate((score_tegood_all, score_telogical_all), axis=0).astype(np.float32)
-    all_socres_onlystru = np.concatenate((score_tegood_all, score_testru_all), axis=0).astype(np.float32)
-
-    all_labels_onlog = gt_test_good + gt_test_logical
-    all_labels_onlystu = gt_test_good + gt_test_stru
+    all_scores = np.concatenate((score_tegood_all, score_telogical_all, score_testru_all), axis=0).astype(np.float32)
+    all_scores_good_and_logical = np.concatenate((score_tegood_all, score_telogical_all), axis=0).astype(np.float32)
+    all_scores_good_and_structure = np.concatenate((score_tegood_all, score_testru_all), axis=0).astype(np.float32)
+    # ground truth
+    all_labels_good_and_logical = gt_test_good + gt_test_logical
+    all_labels_good_and_structure = gt_test_good + gt_test_stru
     all_labels = gt_test_good + gt_test_logical + gt_test_stru
 
-    auroc_alllog = compute_imagewise_retrieval_metrics(all_socres_onlylo, all_labels_onlog)['auroc']
-    auroc_onlystu = compute_imagewise_retrieval_metrics(all_socres_onlystru, all_labels_onlystu)['auroc']
-    auroc_allscore = compute_imagewise_retrieval_metrics(all_socres, all_labels)['auroc']
-    print(f'{classname} auroc_logical: {auroc_alllog} auroc_stru: {auroc_onlystu} auroc_all: {auroc_allscore}')
+    #compute auroc
+    auroc_all_good_logical = compute_imagewise_retrieval_metrics(all_scores_good_and_logical, all_labels_good_and_logical)['auroc']
+    auroc_all_good_and_structure = compute_imagewise_retrieval_metrics(all_scores_good_and_structure, all_labels_good_and_structure)['auroc']
+    auroc_allscore = compute_imagewise_retrieval_metrics(all_scores, all_labels)['auroc']
+   
+    print(f'{classname} auroc_logical: {auroc_all_good_logical} auroc_stru: {auroc_all_good_and_structure} auroc_all: {auroc_allscore}')
     class_num = class_num + 1
-    auroc_log = auroc_log + auroc_alllog
-    auroc_stru = auroc_stru + auroc_onlystu
+    auroc_log = auroc_log + auroc_all_good_logical
+    auroc_stru = auroc_stru + auroc_all_good_and_structure
     auroc_all = auroc_all + auroc_allscore
 
 auroc_log = auroc_log /class_num
