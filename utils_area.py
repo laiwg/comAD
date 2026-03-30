@@ -130,7 +130,7 @@ def binary_subimage_get_area_and_color(imagefiles, subimage, k_offset ):
 
 def _get_patch_area_of_thresh_image(img_np,patch_div):
     # given a threshed_image, devide it into 9patch and compute each patch's area
-    patch_area_list=np.zeros([patch_div*patch_div])
+    patch_area_list= []
     h, w = img_np.shape
 
     # 计算每个子块的基础尺寸和余数
@@ -152,7 +152,7 @@ def _get_patch_area_of_thresh_image(img_np,patch_div):
             area=np.sum(block)
             # 计算该块每个通道的均值 (保留整数或浮点数)
 
-            patch_area_list[i*patch_div+j]=area
+            patch_area_list.append(area)
 
 
     return patch_area_list  # 列表，每个元素是 (R, G, B) 均值
@@ -172,7 +172,7 @@ def binary_subimage_get_patch_area(imagefiles, subimage, k_offset,patch_div=2 ):
         gray_cal_otsu = gray_img[10:gray_img.shape[0]-10, 10:gray_img.shape[0]-10]
         ret, thresh = cv2.threshold(gray_cal_otsu, 0, 1, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
         ret2, thresh2 = cv2.threshold(gray_img, int(k_offset * ret), 1, cv2.THRESH_BINARY)
-        patch_area_list=_get_patch_area_of_thresh_image(thresh2,3)
+        patch_area_list=_get_patch_area_of_thresh_image(thresh2,patch_div)
 
         dataset_patch_area_list.append(patch_area_list)
 
